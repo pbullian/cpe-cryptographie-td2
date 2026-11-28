@@ -2,7 +2,8 @@
 
 L'en-tête BMP reste en clair pour que le fichier s'ouvre dans une visionneuse ; seuls les pixels sont chiffrés.
 """
-import hashlib, os
+import os
+from pathlib import Path
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from flask import Flask, Response, request
 
@@ -10,17 +11,11 @@ app = Flask(__name__)
 KEY = os.urandom(16)
 
 
-def _archive():
-    # l'image dort chiffrée dans les archives du Bureau ; on la ressort au démarrage
-    k = hashlib.sha256(b'Le Bureau nie toute implication.').digest()[:16]
-    n = hashlib.sha256(b'TEMPEST').digest()[:16]
-    d = Cipher(algorithms.AES(k), modes.CTR(n)).decryptor()
-    return d.update(open(os.path.join(os.path.dirname(__file__), 'classified.dat'), 'rb').read()) + d.finalize()
-
-
-RAW = _archive()
-OFF = int.from_bytes(RAW[10:14], 'little')        # start of pixel data
-HEAD, PIX = RAW[:OFF], RAW[OFF:]
+# The instructor prepared these encrypted blocks offline. Their equality pattern
+# is sufficient for the mode comparison, including the intentionally weak ECB.
+fixture = Path(__file__).with_name('classified.dat').read_bytes()
+offset = int.from_bytes(fixture[10:14], 'little')
+HEAD, PIX = fixture[:offset], fixture[offset:]
 
 MODES = {
     'cbc': lambda: modes.CBC(os.urandom(16)),
